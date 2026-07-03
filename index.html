@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>プロジェクト キックオフ キャンバス</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  textarea { resize: vertical; min-height: 90px; }
+  @media print {
+    .no-print { display: none !important; }
+    body { background: white; color: black; }
+    .card { border: 1px solid #ccc; page-break-inside: avoid; }
+  }
+</style>
+</head>
+<body class="bg-slate-50 text-gray-800 min-h-screen">
+<div class="max-w-4xl mx-auto px-4 py-6">
+  <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-6">
+    <div class="flex-1">
+      <h1 class="text-2xl font-bold text-blue-700">📋 プロジェクト キックオフ キャンバス</h1>
+      <p class="text-gray-500 text-sm mt-0.5">8セクションでキックオフ文書を構造化</p>
+    </div>
+    <div class="flex gap-2 no-print flex-wrap">
+      <button onclick="copyMarkdown()" class="px-3 py-1.5 bg-blue-600 text-white rounded text-sm font-bold hover:bg-blue-700">📄 MDコピー</button>
+      <button onclick="window.print()" class="px-3 py-1.5 bg-gray-600 text-white rounded text-sm font-bold hover:bg-gray-700">🖨 印刷</button>
+      <button onclick="clearAll()" class="px-3 py-1.5 bg-red-100 text-red-700 rounded text-sm font-bold hover:bg-red-200">🗑 クリア</button>
+    </div>
+  </div>
+
+  <!-- プロジェクト名 + 完成度 -->
+  <div class="bg-white rounded-xl shadow p-4 mb-4 no-print">
+    <div class="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+      <div class="flex-1">
+        <label class="text-xs font-bold text-gray-500 mb-1 block" for="proj-name">プロジェクト名</label>
+        <input id="proj-name" type="text" placeholder="例: 新ECサイトリニューアル 2026" oninput="saveAll()"
+          class="w-full border border-gray-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+      </div>
+      <div class="text-center">
+        <div class="text-xs text-gray-500 mb-1">完成度</div>
+        <div class="text-3xl font-bold text-blue-600" id="completion">0/8</div>
+        <div class="w-32 bg-gray-200 rounded-full h-2 mt-1">
+          <div id="progress-bar" class="bg-blue-500 rounded-full h-2 transition-all" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+    <!-- 保存済みプロジェクト -->
+    <div class="mt-3">
+      <label class="text-xs font-bold text-gray-500">保存済みプロジェクト: </label>
+      <select id="saved-projects" onchange="loadProject()" class="ml-2 border border-gray-300 rounded px-2 py-0.5 text-sm">
+        <option value="">-- 選択 --</option>
+      </select>
+      <button onclick="saveProject()" class="ml-2 px-2 py-0.5 bg-green-600 text-white rounded text-xs font-bold hover:bg-green-700">保存</button>
+      <button onclick="deleteProject()" class="ml-1 px-2 py-0.5 bg-red-100 text-red-700 rounded text-xs font-bold hover:bg-red-200">削除</button>
+    </div>
+  </div>
+
+  <!-- 8セクションカード -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="sections-grid">
+  </div>
+
+  <!-- コピー完了メッセージ -->
+  <div id="copy-msg" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-6 py-2 rounded-full text-sm font-bold shadow-lg">コピーしました！</div>
+</div>
+
+<script>
+const SECTIONS = [
+  {
+    key: 'purpose', title: '🎯 目的', color: 'border-blue-400',
+    hints: ['このプロジェクトが存在する理由は何か？', 'どのビジネス課題を解決するか？', '成功したら何が変わるか？']
+  },
+  {
+    key: 'background', title: '📖 背景', color: 'border-purple-400',
+    hints: ['なぜ今このプロジェクトが必要か？', '現状の問題・痛み点は何か？', '経緯・コンテキストを説明する']
+  },
+  {
+    key: 'scope', title: '🔲 スコープ', color: 'border-green-400',
+    hints: ['IN: プロジェクトに含まれるもの', 'OUT: プロジェクトに含まれないもの', '境界線を明確にする']
+  },
+  {
+    key: 'kpi', title: '📊 KPI', color: 'border-yellow-400',
+    hints: ['数値で測定できる成功指標は？', '例: CVR 2%→3%、ページ表示速度 3s→1s', '計測方法・計測ツールは？']
+  },
+  {
+    key: 'risk', title: '⚠️ リスク', color: 'border-red-400',
+    hints: ['想定されるリスク・懸念点は何か？', '各リスクの影響度・発生確率は？', '対策・軽減策は？']
+  },
+  {
+    key: 'roles', title: '👥 役割・担当', color: 'border-orange-400',
+    hints: ['プロジェクトオーナー・PM・メンバーは誰か？', '意思決定者と実行者を区別する', '外部関係者（委託先・顧客）は誰か？']
+  },
+  {
+    key: 'milestones', title: '🗓 マイルストーン', color: 'border-teal-400',
+    hints: ['キックオフ日・中間レビュー・リリース日は？', '各フェーズの完了条件は何か？', '主要な依存関係・クリティカルパスは？']
+  },
+  {
+    key: 'success', title: '✅ 成功基準', color: 'border-indigo-400',
+    hints: ['プロジェクトが「成功」とみなされる条件は？', 'ステークホルダー全員が合意できる定義か？', 'KPIとの整合性を確認する']
+  }
+];
+
+const STORAGE_PREFIX = 'kickoff_';
+let data = {};
+
+function init() {
+  const grid = document.getElementById('sections-grid');
+  SECTIONS.forEach(sec => {
+    const div = document.createElement('div');
+    div.className = `card bg-white rounded-xl shadow p-4 border-l-4 ${sec.color}`;
+    div.innerHTML = `
+      <h2 class="font-bold text-gray-700 mb-1">${sec.title}</h2>
+      <ul class="text-xs text-gray-400 mb-2 space-y-0.5">
+        ${sec.hints.map(h => `<li>• ${h}</li>`).join('')}
+      </ul>
+      <textarea id="sec-${sec.key}" onInput="onInput('${sec.key}')"
+        class="w-full border border-gray-200 rounded p-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+        placeholder="ここに入力..." aria-label="${sec.title}"></textarea>
+    `;
+    grid.appendChild(div);
+  });
+  loadSavedList();
+  updateCompletion();
+}
+
+function onInput(key) {
+  data[key] = document.getElementById('sec-'+key).value;
+  updateCompletion();
+  saveAll();
+}
+
+function updateCompletion() {
+  const filled = SECTIONS.filter(s => (document.getElementById('sec-'+s.key)||{}).value?.trim()).length;
+  document.getElementById('completion').textContent = `${filled}/8`;
+  document.getElementById('progress-bar').style.width = `${(filled/8)*100}%`;
+}
+
+function saveAll() {
+  const projName = document.getElementById('proj-name').value.trim();
+  if (!projName) return;
+  const d = {};
+  SECTIONS.forEach(s => d[s.key] = document.getElementById('sec-'+s.key)?.value || '');
+  d._name = projName;
+  localStorage.setItem(STORAGE_PREFIX + projName, JSON.stringify(d));
+}
+
+function saveProject() {
+  const projName = document.getElementById('proj-name').value.trim();
+  if (!projName) { alert('プロジェクト名を入力してください'); return; }
+  saveAll();
+  loadSavedList();
+  showMsg('保存しました: ' + projName);
+}
+
+function loadSavedList() {
+  const sel = document.getElementById('saved-projects');
+  const current = sel.value;
+  sel.innerHTML = '<option value="">-- 選択 --</option>';
+  const keys = Object.keys(localStorage).filter(k => k.startsWith(STORAGE_PREFIX));
+  keys.forEach(k => {
+    const name = k.replace(STORAGE_PREFIX, '');
+    const opt = document.createElement('option');
+    opt.value = name; opt.textContent = name;
+    if (name === current) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+function loadProject() {
+  const name = document.getElementById('saved-projects').value;
+  if (!name) return;
+  const raw = localStorage.getItem(STORAGE_PREFIX + name);
+  if (!raw) return;
+  const d = JSON.parse(raw);
+  document.getElementById('proj-name').value = d._name || name;
+  SECTIONS.forEach(s => {
+    const el = document.getElementById('sec-'+s.key);
+    if (el) el.value = d[s.key] || '';
+  });
+  updateCompletion();
+}
+
+function deleteProject() {
+  const name = document.getElementById('saved-projects').value;
+  if (!name || !confirm(`「${name}」を削除しますか？`)) return;
+  localStorage.removeItem(STORAGE_PREFIX + name);
+  loadSavedList();
+}
+
+function clearAll() {
+  if (!confirm('全てのフィールドをクリアしますか？')) return;
+  document.getElementById('proj-name').value = '';
+  SECTIONS.forEach(s => { const el = document.getElementById('sec-'+s.key); if(el) el.value=''; });
+  updateCompletion();
+}
+
+function copyMarkdown() {
+  const projName = document.getElementById('proj-name').value || 'プロジェクト';
+  let md = `# ${projName} キックオフキャンバス\n\n生成日: ${new Date().toLocaleDateString('ja-JP')}\n\n`;
+  SECTIONS.forEach(s => {
+    const val = document.getElementById('sec-'+s.key)?.value || '（未入力）';
+    md += `## ${s.title.replace(/^.+ /, '')}\n\n${val}\n\n`;
+  });
+  navigator.clipboard.writeText(md).then(() => showMsg('Markdownをコピーしました！'));
+}
+
+function showMsg(msg) {
+  const el = document.getElementById('copy-msg');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 2000);
+}
+
+// 自動バックアップ: 30秒ごとにlocalStorageへ保存
+let autoBackupInterval = setInterval(() => {
+  const projName = document.getElementById('proj-name').value.trim();
+  if (projName) saveAll();
+}, 30000);
+
+// 完成度アドバイス
+function getCompletionAdvice() {
+  const filled = SECTIONS.filter(s => document.getElementById('sec-'+s.key)?.value?.trim()).length;
+  const advice = {
+    0: '💡 まずプロジェクト名と目的から始めましょう',
+    1: '💡 背景セクションを埋めると、なぜこのプロジェクトが必要かが明確になります',
+    2: '💡 スコープを定義して「やらないこと」を明確にしましょう',
+    3: '💡 KPIを設定して、成功の定義を数値化しましょう',
+    4: '💡 リスクを識別し、対策を考えておきましょう',
+    5: '💡 役割を明確にして、責任の所在を定めましょう',
+    6: '💡 マイルストーンを設定してプロジェクトの全体像を掴みましょう',
+    7: '💡 成功基準を全員で合意することが最重要です',
+    8: '🎉 全セクション完了！チームと共有してキックオフを開催しましょう',
+  };
+  return advice[filled] || '';
+}
+
+// テンプレートボタン
+function insertTemplate(sectionKey) {
+  const templates = {
+    purpose: '本プロジェクトは○○という課題を解決し、△△を実現することを目的とする。これにより□□というビジネス価値を創出する。',
+    background: '現状、〜という問題が発生しており、〜という影響が出ている。以前〜を試みたが〜という理由で解決できなかった。今回〜のアプローチで根本解決を図る。',
+    scope: '【含む】〜\n【含まない】〜\n【将来フェーズ】〜',
+    kpi: '- 主要KPI: 〜を現在の〜から〜に改善（計測: Google Analytics / 毎週月曜確認）\n- 副次KPI: 〜',
+    risk: '| リスク | 影響度 | 発生確率 | 対策 |\n| 〜 | 高 | 中 | 〜 |',
+    roles: '- PM: 〜（意思決定・スケジュール管理）\n- エンジニア: 〜\n- デザイナー: 〜\n- ステークホルダー: 〜',
+    milestones: '- 2024-01-15: キックオフ完了\n- 2024-02-01: 要件定義完了\n- 2024-03-01: 開発完了\n- 2024-03-15: テスト完了\n- 2024-04-01: リリース',
+    success: '- [ ] KPI目標〜を達成\n- [ ] バグゼロでリリース\n- [ ] ユーザー満足度〜以上\n- [ ] 全ステークホルダーの承認取得',
+  };
+  const el = document.getElementById('sec-'+sectionKey);
+  if (el && !el.value) {
+    el.value = templates[sectionKey] || '';
+    onInput(sectionKey);
+  }
+}
+
+// セクションにテンプレートボタンを追加
+function addTemplateButtons() {
+  SECTIONS.forEach(sec => {
+    const ta = document.getElementById('sec-'+sec.key);
+    if (!ta) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '📝 例を挿入';
+    btn.className = 'mt-1 text-xs text-blue-500 hover:underline no-print';
+    btn.onclick = () => insertTemplate(sec.key);
+    ta.parentNode.insertBefore(btn, ta.nextSibling);
+  });
+}
+
+init();
+addTemplateButtons();
+</script>
+</body>
+</html>
